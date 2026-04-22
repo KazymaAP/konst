@@ -1,0 +1,52 @@
+{
+  "version": 2,
+  "buildCommand": "pip install -r backend/requirements.txt && cd frontend && npm install && npm run build",
+  "outputDirectory": "frontend/dist",
+  "framework": "fastapi",
+  "functions": {
+    "backend/main.py": {
+      "memory": 1024,
+      "maxDuration": 60
+    }
+  },
+  "builds": [
+    {
+      "src": "frontend/package.json",
+      "use": "@vercel/static-build",
+      "config": {
+        "distDir": "dist",
+        "buildCommand": "npm run build"
+      }
+    },
+    {
+      "src": "backend/main.py",
+      "use": "@vercel/python",
+      "config": {
+        "pythonVersion": "3.11"
+      }
+    }
+  ],
+  "routes": [
+    {
+      "src": "/api/(.*)",
+      "dest": "backend/main.py"
+    },
+    {
+      "src": "/(.*)",
+      "dest": "frontend/dist/$1",
+      "status": 200
+    }
+  ],
+  "env": {
+    "ENVIRONMENT": "production",
+    "VITE_API_URL": "@vite_api_url",
+    "DATABASE_URL": "@database_url",
+    "JWT_SECRET": "@jwt_secret",
+    "YOOKASSA_SHOP_ID": "@yookassa_shop_id",
+    "YOOKASSA_API_KEY": "@yookassa_api_key",
+    "BOT_TOKEN": "@bot_token",
+    "CORS_ORIGINS": "@cors_origins"
+  },
+  "note": "⚠️ Примечание: Vercel может не поддерживать long-polling для Telegram ботов. Рекомендуется использовать Render.com, Railway или собственный VPS"
+}
+

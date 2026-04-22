@@ -1,0 +1,10 @@
+[MASTER]
+disable=all
+ignore-imports=yes
+ignored-modules=aiogram,fastapi,pydantic,pytest
+
+[MESSAGES CONTROL]
+disable=all
+
+[FORMAT]
+indent-string='    '

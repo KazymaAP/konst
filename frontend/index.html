@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="ru">
+  <head>
+    <meta charset="UTF-8" />
+    <link rel="icon" type="image/svg+xml" href="/vite.svg" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="description" content="ModularBotBuilder - Конструктор Telegram-ботов" />
+    <meta name="theme-color" content="#0088cc" />
+    <title>ModularBotBuilder - Конструктор ботов</title>
+    <script src="https://telegram.org/js/telegram-web-app.js"></script>
+    <script>
+      // Очистить старые данные для режима разработки
+      if (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1') {
+        localStorage.clear();
+        sessionStorage.clear();
+      }
+    </script>
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>
