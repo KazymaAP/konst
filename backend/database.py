@@ -5,7 +5,7 @@ Database операции для ModularBotBuilder
 
 import sqlite3
 import json
-from typing import List, Dict, Optional
+from typing import List, Dict, Optional, Any
 from datetime import datetime
 import logging
 
@@ -17,15 +17,34 @@ class Database:
     def __init__(self, db_path: str) -> None:
         self.db_path = db_path
     
-    def get_connection(self):
+    def get_connection(self) -> sqlite3.Connection:
         """Получить подключение к БД"""
         conn = sqlite3.connect(self.db_path)
         conn.row_factory = sqlite3.Row
         return conn
+
+    def _normalize_user(self, user_row: Optional[Dict[str, Any]]) -> Dict[str, Any]:
+        """Normalize user row to a stable dict with user_id and telegram_id"""
+        if not user_row:
+            return {}
+        u: Dict[str, Any] = dict(user_row)
+        # Ensure user_id alias
+        if 'user_id' in u:
+            u['id'] = u['user_id']
+        if 'id' in u and 'user_id' not in u:
+            u['user_id'] = u['id']
+        # Normalize telegram_id to int if possible
+        telegram_id = u.get('telegram_id')
+        if isinstance(telegram_id, str) and telegram_id.isdigit():
+            try:
+                u['telegram_id'] = int(telegram_id)
+            except Exception:
+                pass
+        return u
     
     # ============ USERS ============
     
-    def get_or_create_user(self, telegram_id: int, first_name: str, username: Optional[str] = None) -> Dict:
+    def get_or_create_user(self, telegram_id: int, first_name: str, username: Optional[str] = None) -> Dict[str, Any]:
         """Получить или создать пользователя"""
         conn = self.get_connection()
         cursor = conn.cursor()
@@ -38,7 +57,7 @@ class Database:
             ).fetchone()
             
             if user:
-                return dict(user)
+                return self._normalize_user(dict(user))
             
             # Создать нового
             cursor.execute(
@@ -52,8 +71,7 @@ class Database:
                 "SELECT * FROM users WHERE telegram_id = ?",
                 (telegram_id,)
             ).fetchone()
-            
-            return dict(user)
+            return self._normalize_user(dict(user))
         finally:
             conn.close()
     
@@ -64,7 +82,7 @@ class Database:
         
         try:
             cursor.execute(
-                "UPDATE users SET is_admin = ? WHERE id = ?",
+                "UPDATE users SET is_admin = ? WHERE user_id = ?",
                 (1 if is_admin else 0, user_id)
             )
             conn.commit()
@@ -73,7 +91,7 @@ class Database:
     
     # ============ MODULES ============
     
-    def get_all_modules(self, category: Optional[str] = None, search: Optional[str] = None) -> List[Dict]:
+    def get_all_modules(self, category: Optional[str] = None, search: Optional[str] = None) -> List[Dict[str, Any]]:
         """Получить все модули с фильтрами"""
         conn = self.get_connection()
         cursor = conn.cursor()
@@ -98,7 +116,7 @@ class Database:
         finally:
             conn.close()
     
-    def get_module(self, module_id: int) -> Optional[Dict]:
+    def get_module(self, module_id: int) -> Optional[Dict[str, Any]]:
         """Получить модуль по ID"""
         conn = self.get_connection()
         cursor = conn.cursor()
@@ -112,7 +130,7 @@ class Database:
         finally:
             conn.close()
     
-    def seed_modules(self, modules: List[Dict]) -> None:
+    def seed_modules(self, modules: List[Dict[str, Any]]) -> None:
         """Загрузить модули в БД"""
         conn = self.get_connection()
         cursor = conn.cursor()
@@ -126,8 +144,8 @@ class Database:
                 cursor.execute(
                     """INSERT INTO modules (name, category, description, price, file_name, active)
                        VALUES (?, ?, ?, ?, ?, 1)""",
-                    (mod['name'], mod['category'], mod['description'], 
-                     mod['price'], mod['file_name'])
+                    (mod.get('name'), mod.get('category'), mod.get('description'), 
+                     mod.get('price'), mod.get('file_name') or '',)
                 )
             
             conn.commit()
@@ -143,7 +161,7 @@ class Database:
     def create_order(self, user_id: int, business_name: str, contact_telegram: str,
                      bot_token: str, module_ids: List[int], total_price: float,
                      discount_percent: float = 0, wishes: Optional[str] = None,
-                     partner_id: Optional[int] = None) -> Dict:
+                     partner_id: Optional[int] = None) -> Dict[str, Any]:
         """Создать новый заказ"""
         conn = self.get_connection()
         cursor = conn.cursor()
@@ -177,7 +195,7 @@ class Database:
         finally:
             conn.close()
     
-    def get_order(self, order_id: int) -> Optional[Dict]:
+    def get_order(self, order_id: int) -> Optional[Dict[str, Any]]:
         """Получить заказ по ID"""
         conn = self.get_connection()
         cursor = conn.cursor()
@@ -191,7 +209,7 @@ class Database:
         finally:
             conn.close()
     
-    def get_user_orders(self, user_id: int) -> List[Dict]:
+    def get_user_orders(self, user_id: int) -> List[Dict[str, Any]]:
         """Получить заказы пользователя"""
         conn = self.get_connection()
         cursor = conn.cursor()
@@ -221,7 +239,7 @@ class Database:
     
     # ============ PAYMENTS ============
     
-    def create_payment(self, order_id: int, amount: float, yookassa_id: str = None) -> Dict:
+    def create_payment(self, order_id: int, amount: float, yookassa_id: Optional[str] = None) -> Dict[str, Any]:
         """Создать платёж"""
         conn = self.get_connection()
         cursor = conn.cursor()
@@ -257,7 +275,7 @@ class Database:
     # ============ PARTNERS ============
     
     def create_partner(self, user_id: int, telegram_id: int, name: str,
-                      commission_percent: float = 10) -> Dict:
+                      commission_percent: float = 10) -> Dict[str, Any]:
         """Создать партнёра"""
         conn = self.get_connection()
         cursor = conn.cursor()
@@ -280,7 +298,7 @@ class Database:
         finally:
             conn.close()
     
-    def get_partner(self, partner_id: int) -> Optional[Dict]:
+    def get_partner(self, partner_id: int) -> Optional[Dict[str, Any]]:
         """Получить партнёра"""
         conn = self.get_connection()
         cursor = conn.cursor()
@@ -318,7 +336,7 @@ class Database:
     
     # ============ ANALYTICS ============
     
-    def get_analytics(self) -> Dict:
+    def get_analytics(self) -> Dict[str, Any]:
         """Получить аналитику"""
         conn = self.get_connection()
         cursor = conn.cursor()
@@ -369,7 +387,7 @@ class Database:
     
     # ============ FAQ ============
     
-    def get_faq(self, category: Optional[str] = None) -> List[Dict]:
+    def get_faq(self, category: Optional[str] = None) -> List[Dict[str, Any]]:
         """Получить FAQ"""
         conn = self.get_connection()
         cursor = conn.cursor()
@@ -388,4 +406,25 @@ class Database:
             return [dict(row) for row in rows]
         finally:
             conn.close()
+
+    def log_action(self, user_id: int, action: str, data: Optional[Dict[str, Any]] = None) -> None:
+        """Записать действие пользователя в таблицу logs"""
+        conn = self.get_connection()
+        cursor = conn.cursor()
+        try:
+            payload = json.dumps(data or {})
+            cursor.execute(
+                "INSERT INTO logs (user_id, action, data) VALUES (?, ?, ?)",
+                (user_id, action, payload)
+            )
+            conn.commit()
+        finally:
+            conn.close()
+
+    # Compatibility wrapper: alias used by backend/main.py
+    async def add_user(self, user_id: int, username: Optional[str] = None, first_name: Optional[str] = None, last_name: Optional[str] = None) -> Dict[str, Any]:
+        """Совместимый метод: добавляет или получает пользователя"""
+        fname: str = first_name if first_name is not None else ''
+        return self.get_or_create_user(int(user_id), str(fname), username)
+
 

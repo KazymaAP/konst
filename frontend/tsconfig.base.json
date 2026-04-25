@@ -18,7 +18,6 @@
     "checkJs": false,
     "baseUrl": ".",
     "types": ["node"],
-    "ignoreDeprecations": "6.0",
     "noUnusedLocals": false,
     "noUnusedParameters": false,
     "noImplicitAny": false

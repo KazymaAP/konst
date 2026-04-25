@@ -27,27 +27,7 @@ interface Props {
   user: User
 }
 
-// Mock данные для демо-режима
-const DEMO_ORDERS: Order[] = [
-  { id: 1, user_id: 101, status: 'completed', final_price: 5999, created_at: '2025-01-15' },
-  { id: 2, user_id: 102, status: 'paid', final_price: 3499, created_at: '2025-01-14' },
-  { id: 3, user_id: 103, status: 'building', final_price: 7999, created_at: '2025-01-13' },
-  { id: 4, user_id: 104, status: 'pending', final_price: 2999, created_at: '2025-01-12' },
-  { id: 5, user_id: 105, status: 'completed', final_price: 9999, created_at: '2025-01-11' },
-]
-
-const DEMO_ANALYTICS: Analytics = {
-  total_orders: 245,
-  paid_orders: 198,
-  total_revenue: 1245000,
-  total_users: 340,
-  conversion_rate: 81,
-  top_modules: [
-    { name: 'Payment Module', times_ordered: 128 },
-    { name: 'Analytics Module', times_ordered: 95 },
-    { name: 'AI Assistant', times_ordered: 78 },
-  ],
-}
+// Удалено: DEMO_ORDERS и DEMO_ANALYTICS - будут загружаться с реального API
 
 export default function AdminPanel({ user }: Props) {
   const [orders, setOrders] = useState<Order[]>([])
@@ -60,19 +40,20 @@ export default function AdminPanel({ user }: Props) {
     const fetchData = async () => {
       try {
         const apiUrl = getApiUrl()
-        let ordersData = DEMO_ORDERS
-        let analyticsData = DEMO_ANALYTICS
-
+        
         try {
           const ordersRes = await fetch(`${apiUrl}/api/admin/orders`, {
             headers: { 'Authorization': `Bearer ${user.token}` }
           })
           if (ordersRes.ok) {
             const data = await ordersRes.json()
-            ordersData = data.orders
+            setOrders(data.orders)
+          } else {
+            setError('Не удалось загрузить заказы')
           }
         } catch (err) {
-          console.warn('Using demo orders')
+          console.error('Orders fetch error:', err)
+          setError('Ошибка загрузки заказов')
         }
 
         try {
@@ -81,14 +62,14 @@ export default function AdminPanel({ user }: Props) {
           })
           if (analyticsRes.ok) {
             const data = await analyticsRes.json()
-            analyticsData = data.analytics
+            setAnalytics(data.analytics)
+          } else {
+            setError('Не удалось загрузить аналитику')
           }
         } catch (err) {
-          console.warn('Using demo analytics')
+          console.error('Analytics fetch error:', err)
+          setError('Ошибка загрузки аналитики')
         }
-
-        setOrders(ordersData)
-        setAnalytics(analyticsData)
       } catch (err) {
         console.error('Ошибка:', err)
         setError('Ошибка подключения к серверу')

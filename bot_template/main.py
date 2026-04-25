@@ -10,6 +10,8 @@
 """
 
 import asyncio
+import json
+import time
 import logging
 import os
 import sys
@@ -21,6 +23,10 @@ from aiogram import Bot, Dispatcher, Router, F
 from aiogram.types import BotCommand, BotCommandScopeDefault, Message
 from aiogram.filters import Command
 from dotenv import load_dotenv
+import sys
+BASE_DIR = Path(__file__).resolve().parent
+if str(BASE_DIR) not in sys.path:
+    sys.path.insert(0, str(BASE_DIR))
 
 # Загружаем переменные окружения
 load_dotenv()
@@ -68,9 +74,10 @@ logger = setup_logger()
 
 # ============ ГЛОБАЛЬНЫЕ ПЕРЕМЕННЫЕ ============
 
-DB: DatabaseManager = None
+DB: 'DatabaseManager' = None  # type: ignore[assignment]
 LOADED_MODULES: Dict[str, Any] = {}
-BOT_INSTANCE: Bot = None
+LOADED_MODULE_TIMES: Dict[str, float] = {}
+BOT_INSTANCE: 'Bot' = None  # type: ignore[assignment]
 
 # ============ ЗАГРУЗКА МОДУЛЕЙ ============
 
@@ -105,13 +112,21 @@ def load_modules_from_folder(modules_dir: str = "modules") -> List[str]:
         # Пропускаем __init__.py
         if module_name == "__init__":
             continue
+        # Фильтрация по списку включённых модулей
+        # Если MODULES_ENABLED пустой, загружаем все модули.
+        if CONFIG.MODULES_ENABLED:
+            if module_name not in CONFIG.MODULES_ENABLED:
+                logger.info(f"🔌 Пропущен модуль '{module_name}' - не включён в MODULES_ENABLED")
+                continue
         
         try:
-            # Импортируем модуль
+            # Импортируем модуль (с замером времени загрузки)
+            t0 = time.perf_counter()
             module = import_module(f"modules.{module_name}")
             LOADED_MODULES[module_name] = module
-            
-            logger.info(f"✅ Модуль загружен: {module_name}")
+            duration = time.perf_counter() - t0
+            LOADED_MODULE_TIMES[module_name] = duration
+            logger.info(f"✅ Модуль загружен: {module_name} (took {duration:.3f}s)")
             loaded.append(module_name)
         except Exception as e:
             logger.error(f"❌ Ошибка загрузки модуля {module_name}: {e}")
@@ -119,7 +134,15 @@ def load_modules_from_folder(modules_dir: str = "modules") -> List[str]:
     
     if failed:
         logger.warning(f"⚠️  Не удалось загрузить модули: {', '.join(failed)}")
-    
+    # Persist module load times for debugging/traceability
+    try:
+        logs_dir = Path("logs")
+        logs_dir.mkdir(exist_ok=True)
+        with open(logs_dir / "modules_loaded.json", "w", encoding="utf-8") as f:
+            json.dump(LOADED_MODULE_TIMES, f, indent=2, ensure_ascii=False)
+    except Exception as e:
+        logger.error(f"❌ Failed to write modules_loaded.json: {e}")
+
     return loaded
 
 
@@ -193,8 +216,9 @@ async def start_command_handler(message: Message) -> None:
     user_id = message.from_user.id
     
     try:
+        db = DB
         # Добавляем пользователя в БД
-        is_new = await DB.add_user(
+        is_new = await db.add_user(
             user_id=user_id,
             username=message.from_user.username,
             first_name=message.from_user.first_name,
@@ -202,7 +226,7 @@ async def start_command_handler(message: Message) -> None:
         )
         
         # Логируем
-        await DB.log_action(user_id, "start", {"is_new": is_new})
+        await db.log_action(user_id, "start", {"is_new": is_new})
         
         welcome_text = f"""
 🏠 <b>Добро пожаловать в {CONFIG.BUSINESS_NAME}!</b>
@@ -243,6 +267,7 @@ async def help_command_handler(message: Message) -> None:
 async def admin_command_handler(message: Message) -> None:
     """Обработчик команды /admin"""
     user_id = message.from_user.id
+    db = DB
     
     if not CONFIG.is_admin(user_id):
         await message.answer("🔒 Доступ запрещён. Только администраторы.")

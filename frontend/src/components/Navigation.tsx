@@ -9,40 +9,49 @@ export default function Navigation({ user, cartCount }: any) {
     <nav className="navigation">
       <div className="nav-container">
         <Link to="/" className="logo">
-          🤖 ModularBot
+          <span className="logo-icon">🤖</span>
+          <span className="logo-text">ModularBot</span>
         </Link>
 
         <div className="nav-menu">
           <Link to="/" className={`nav-link ${isActive('/')}`}>
-            Каталог
+            <span className="nav-icon">📚</span>
+            <span className="nav-text">Каталог</span>
           </Link>
 
           <Link to="/cart" className={`nav-link ${isActive('/cart')}`}>
-            🛒 Корзина {cartCount > 0 && `(${cartCount})`}
+            <span className="nav-icon">🛒</span>
+            <span className="nav-text">Корзина</span>
+            {cartCount > 0 && <span className="badge">{cartCount}</span>}
           </Link>
 
           <Link to="/orders" className={`nav-link ${isActive('/orders')}`}>
-            📦 Заказы
+            <span className="nav-icon">📦</span>
+            <span className="nav-text">Заказы</span>
           </Link>
 
           <Link to="/faq" className={`nav-link ${isActive('/faq')}`}>
-            ❓ FAQ
+            <span className="nav-icon">❓</span>
+            <span className="nav-text">Справка</span>
           </Link>
 
           {user?.is_admin && (
-            <Link to="/admin" className={`nav-link admin ${isActive('/admin')}`}>
-              👑 Админ
+            <Link to="/admin" className={`nav-link admin-link ${isActive('/admin')}`}>
+              <span className="nav-icon">⚙️</span>
+              <span className="nav-text">Админ</span>
             </Link>
           )}
 
           {user?.is_partner && (
-            <Link to="/partner" className={`nav-link partner ${isActive('/partner')}`}>
-              💰 Партнёр
+            <Link to="/partner" className={`nav-link partner-link ${isActive('/partner')}`}>
+              <span className="nav-icon">💼</span>
+              <span className="nav-text">Партнёр</span>
             </Link>
           )}
 
           <Link to="/profile" className={`nav-link ${isActive('/profile')}`}>
-            👤
+            <span className="nav-icon">👤</span>
+            <span className="nav-text">Профиль</span>
           </Link>
         </div>
       </div>

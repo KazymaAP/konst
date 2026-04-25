@@ -62,7 +62,11 @@ class Config:
     ]
     
     # Настройки модулей
-    MODULES_ENABLED: List[str] = []  # Заполняется автоматически при сборке
+    MODULES_ENABLED: List[str] = []  # Может быть заполнено через ENV MODULES_ENABLED
+    # Поддержка ENV: MODULES_ENABLED="01_catalog,02_history"
+    _ENV_MODULES_ENABLED = os.getenv('MODULES_ENABLED')
+    if _ENV_MODULES_ENABLED:
+        MODULES_ENABLED = [m.strip() for m in _ENV_MODULES_ENABLED.split(',') if m.strip()]
     MODULES_CONFIG: Dict[str, Any] = {}  # Конфигурация для каждого модуля
     
     # Данные о компании/мастере (если применимо)

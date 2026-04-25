@@ -55,44 +55,55 @@ export default function OrdersPage({ user }: Props) {
 
   return (
     <div className="orders-page">
-      <h1>Мои заказы</h1>
+      <div className="orders-header">
+        <h1>📦 Мои заказы</h1>
+        <p>История всех ваших заказов и статусы доставки</p>
+      </div>
 
       {orders.length === 0 ? (
-        <div className="empty-cart">
-          <p>У вас пока нет заказов</p>
+        <div className="empty-orders">
+          <div className="empty-icon">📭</div>
+          <p className="empty-text">У вас пока нет заказов</p>
+          <p className="empty-hint">Создайте первый заказ в каталоге</p>
         </div>
       ) : (
         <div className="order-list">
           {orders.map(order => (
             <div key={order.id} className="order-card">
-              <div className="order-header">
+              <div className="order-card-header">
                 <div className="order-id">Заказ #{order.id}</div>
                 <span className={`status-badge status-${order.status}`}>
-                  {order.status.charAt(0).toUpperCase() + order.status.slice(1)}
+                  {order.status === 'completed' ? '✅ Готов' :
+                   order.status === 'pending' ? '⏳ Ожидание' :
+                   order.status === 'processing' ? '⚙️ Обработка' : order.status}
                 </span>
               </div>
               
-              <div className="order-items">
+              <div className="order-details">
                 <div className="order-item-detail">
-                  <span>Бизнес:</span>
-                  <strong>{order.business_name}</strong>
+                  <span className="detail-label">🏢 Бизнес:</span>
+                  <strong className="detail-value">{order.business_name}</strong>
                 </div>
                 <div className="order-item-detail">
-                  <span>Цена:</span>
-                  <strong>{order.final_price.toLocaleString()} ₽</strong>
+                  <span className="detail-label">💰 Цена:</span>
+                  <strong className="detail-value">{order.final_price.toLocaleString()} ₽</strong>
                 </div>
                 <div className="order-item-detail">
-                  <span>Дата:</span>
-                  <span>{new Date(order.created_at).toLocaleDateString('ru-RU')}</span>
+                  <span className="detail-label">📅 Дата:</span>
+                  <span className="detail-value">{new Date(order.created_at).toLocaleDateString('ru-RU', { 
+                    year: 'numeric', 
+                    month: 'long', 
+                    day: 'numeric',
+                    hour: '2-digit',
+                    minute: '2-digit'
+                  })}</span>
                 </div>
               </div>
 
               {order.zip_file_url && (
-                <div style={{ marginTop: '15px' }}>
-                  <a href={order.zip_file_url} className="proceed-btn" style={{ display: 'inline-block', textDecoration: 'none', width: 'auto', padding: '10px 20px' }}>
-                    📥 Скачать бота
-                  </a>
-                </div>
+                <a href={order.zip_file_url} className="download-btn">
+                  ⬇️ Скачать бота
+                </a>
               )}
             </div>
           ))}

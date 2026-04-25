@@ -74,14 +74,14 @@ export default function CatalogPage({ cart, onAddToCart, user }: Props) {
   return (
     <div className="catalog-page">
       <div className="catalog-header">
-        <h1>Конструктор Telegram-ботов</h1>
-        <p>Выберите нужные модули и создайте свой идеальный бот</p>
+        <h1>🤖 Конструктор Telegram-ботов</h1>
+        <p>Выберите модули и создайте идеальный бот для вашего бизнеса</p>
       </div>
 
       <div className="catalog-filters">
         <input
           type="text"
-          placeholder="Поиск модулей..."
+          placeholder="🔍 Поиск модулей..."
           value={search}
           onChange={(e) => setSearch(e.target.value)}
           className="search-input"
@@ -93,7 +93,7 @@ export default function CatalogPage({ cart, onAddToCart, user }: Props) {
           className={`category-btn ${selectedCategory === null ? 'active' : ''}`}
           onClick={() => setSelectedCategory(null)}
         >
-          Все модули
+          ✨ Все модули
         </button>
         {categories.map(cat => (
           <button
@@ -118,28 +118,35 @@ export default function CatalogPage({ cart, onAddToCart, user }: Props) {
             
             <div className="module-footer">
               <div className="module-price">
-                <strong>{module.price} ₽</strong>
+                <span className="price-label">Цена:</span>
+                <strong className="price-value">{module.price} ₽</strong>
               </div>
               
               <button
-                className={`add-btn ${isInCart(module.id) ? 'active' : ''}`}
+                className={`add-btn ${isInCart(module.id) ? 'in-cart' : ''}`}
                 onClick={() => onAddToCart(module)}
               >
-                {isInCart(module.id) ? '✓ В корзине' : 'Добавить'}
+                {isInCart(module.id) ? '✅ В корзине' : '➕ Добавить'}
               </button>
             </div>
           </div>
         ))}
       </div>
 
+      {modules.length === 0 && (
+        <div className="empty-catalog">
+          <p>📭 Модули не найдены</p>
+        </div>
+      )}
+
       {cart.length > 0 && (
         <div className="cart-summary">
-          <span>В корзине: {cart.length} модулей</span>
+          <span className="summary-text">📦 В корзине: <strong>{cart.length}</strong> модулей на сумму <strong>{cart.reduce((sum, m) => sum + m.price, 0)} ₽</strong></span>
           <button
             className="checkout-btn"
             onClick={() => navigate('/checkout')}
           >
-            Перейти к оформлению
+            Перейти к оформлению →
           </button>
         </div>
       )}

@@ -4,22 +4,21 @@ FastAPI Backend для ModularBotBuilder - ПОЛНАЯ РЕАЛИЗАЦИЯ
 Версия 2.0 - полнофункциональный API
 """
 
-from fastapi import FastAPI, HTTPException, Depends, Request, Query
+import os
+from pathlib import Path
+from fastapi import FastAPI, HTTPException, Request, Query
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import JSONResponse
 from pydantic import BaseModel
 import logging
-import json
-import os
-from datetime import datetime
-from typing import List, Optional, Dict
-from pathlib import Path
+from typing import List, Optional, Dict, Any
+
+# Загрузить переменные окружения
+from dotenv import load_dotenv
+load_dotenv(Path(__file__).parent / ".env")
 
 from config import settings
 from database import Database
-from auth import create_token, verify_token, verify_telegram_init_data
-from tasks import build_bot_task
-from payments import create_yookassa_payment
+from auth import create_token, verify_token
 
 # ============ ИНИЦИАЛИЗАЦИЯ ============
 
@@ -71,17 +70,60 @@ class PartnerWithdrawRequest(BaseModel):
 
 # ============ STARTUP ============
 
-@app.on_event("startup")
+@app.on_event("startup")  # type: ignore
 async def startup_event() -> None:
     """Инициализация при старте"""
     try:
         # Создать БД если нет
         schema_path = Path(__file__).parent / "schema.sql"
         if schema_path.exists():
-            with open(schema_path, 'r', encoding='utf-8') as f:
-                conn = db.get_connection()
-                conn.executescript(f.read())
+            conn = db.get_connection()
+            try:
+                with open(schema_path, 'r', encoding='utf-8') as f:
+                    conn.executescript(f.read())
+                conn.commit()
+            finally:
                 conn.close()
+        
+        # Загрузить тестовые модули если таблица пуста
+        modules_count = len(db.get_all_modules())
+        if modules_count == 0:
+            logger.info("📦 Загрузка тестовых модулей...")
+            from seed_modules import MODULES_DATA
+            db.seed_modules(MODULES_DATA)
+        
+        # Загрузить FAQ если таблица пуста
+        conn = db.get_connection()
+        faq_count = conn.execute("SELECT COUNT(*) as count FROM faq").fetchone()['count']
+        conn.close()
+        
+        if faq_count == 0:
+            logger.info("❓ Загрузка FAQ...")
+            faq_data = [
+                ("Общие вопросы", "Как выбрать нужные модули?", 
+                 "Выберите модули из каталога в зависимости от функций, которые вам нужны", 1),
+                ("Общие вопросы", "Что входит в заказ?",
+                 "В заказ входят выбранные вами модули, интегрированные в один бот", 2),
+                ("Оплата", "Какие способы оплаты доступны?",
+                 "Мы принимаем платежи через ЮКассу: карты, электронные кошельки, Яндекс.Касса", 1),
+                ("Оплата", "Есть ли возврат средств?",
+                 "Да, возврат возможен в течение 7 дней после покупки, если бот не был собран", 2),
+                ("Техническая поддержка", "Как получить помощь?",
+                 "Напишите в чат поддержки или на email: support@example.com", 1),
+                ("Техническая поддержка", "Как обновить модули?",
+                 "Свяжитесь с поддержкой - мы обновим ваш бот бесплатно", 2),
+            ]
+            
+            conn = db.get_connection()
+            cursor = conn.cursor()
+            for category, question, answer, order_idx in faq_data:
+                cursor.execute(
+                    "INSERT INTO faq (category, question, answer, order_index, is_active) VALUES (?, ?, ?, ?, 1)",
+                    (category, question, answer, order_idx)
+                )
+            conn.commit()
+            conn.close()
+            logger.info("✅ FAQ загружена")
         
         logger.info("✅ Backend успешно инициализирован")
     except Exception as e:
@@ -89,7 +131,7 @@ async def startup_event() -> None:
 
 # ============ ХЕЛПЕРЫ ============
 
-def get_user_from_header(request: Request) -> Dict:
+def get_user_from_header(request: Request) -> Dict[str, Any]:
     """Получить user_id из Authorization header"""
     auth = request.headers.get("Authorization", "")
     if not auth.startswith("Bearer "):
@@ -98,11 +140,28 @@ def get_user_from_header(request: Request) -> Dict:
     try:
         token = auth.split(" ")[1]
         payload = verify_token(token)
+        if not payload:
+            raise HTTPException(status_code=401, detail="Invalid token")
         user_id = payload.get('user_id')
         if not user_id:
             raise HTTPException(status_code=401, detail="Invalid token")
-        user = db.get_or_create_user(payload.get('telegram_id'), "User")
-        return user
+        telegram_id = payload.get('telegram_id')
+        first_name = payload.get('first_name', '')
+        username = payload.get('username')
+        if telegram_id is None:
+            raise HTTPException(status_code=401, detail="Invalid token: missing telegram_id")
+        try:
+            telegram_id = int(telegram_id)  # type: ignore
+        except Exception:
+            raise HTTPException(status_code=401, detail="Invalid telegram_id in token")
+        user = db.get_or_create_user(telegram_id, str(first_name), username)
+        # Normalize keys for compatibility
+        result: Dict[str, Any] = dict(user)
+        if 'user_id' in result:
+            result['id'] = result['user_id']
+        elif 'id' in result:
+            result['user_id'] = result['id']
+        return result
     except HTTPException:
         raise
     except Exception as e:
@@ -112,7 +171,7 @@ def get_user_from_header(request: Request) -> Dict:
 # ============ ПУБЛИЧНЫЕ ЭНДПОИНТЫ ============
 
 @app.get("/")
-async def root() -> None:
+async def root() -> Dict[str, str]:
     """Проверка здоровья API"""
     return {
         "status": "online",
@@ -120,8 +179,22 @@ async def root() -> None:
         "version": "2.0.0"
     }
 
+@app.get("/health")
+async def health_check() -> Dict[str, str]:
+    """Общее здоровье сервиса (легковесная проверка базы данных)"""
+    try:
+        # Простейшая проверка БД через синхронное соединение
+        conn = db.get_connection()
+        cursor = conn.cursor()
+        cursor.execute("SELECT 1")
+        conn.close()
+        return {"status": "ok", "db": "ok"}
+    except Exception as e:
+        logger.error(f"Health check failed: {e}")
+        raise HTTPException(status_code=503, detail="unhealthy")
+
 @app.post("/api/auth")
-async def authenticate(request: Request) -> None:
+async def authenticate(request: Request) -> Dict[str, Any]:
     """Аутентификация пользователя"""
     try:
         data = await request.json()
@@ -133,17 +206,30 @@ async def authenticate(request: Request) -> None:
         telegram_id = data.get("telegram_id")
         first_name = data.get("first_name")
         username = data.get("username")
-        
-        if not telegram_id or not first_name:
-            raise HTTPException(status_code=400, detail="Missing fields")
-        
+
+        if telegram_id is None:
+            raise HTTPException(status_code=400, detail="Missing telegram_id")
+        try:
+            telegram_id = int(telegram_id)
+        except Exception:
+            raise HTTPException(status_code=400, detail="Invalid telegram_id")
+        if not first_name:
+            raise HTTPException(status_code=400, detail="Missing first_name")
         user = db.get_or_create_user(telegram_id, first_name, username)
-        token = create_token(user['id'], telegram_id)
-        
+        uid = user.get('user_id') or user.get('id')
+        try:
+            user_id = int(uid)
+        except Exception:
+            user_id = 0
+        token = create_token(user_id, telegram_id)
         return {
             "status": "success",
-            "user_id": user['id'],
-            "telegram_id": user['telegram_id'],
+            "user_id": user_id,
+            "telegram_id": user.get('telegram_id'),
+            "first_name": user.get('first_name'),
+            "username": user.get('username'),
+            "created_at": user.get('created_at'),
+            "is_admin": bool(user.get('is_admin', 0)),
             "token": token
         }
     except Exception as e:
@@ -152,9 +238,8 @@ async def authenticate(request: Request) -> None:
 
 @app.get("/api/catalog")
 async def get_catalog(
-    category: Optional[str] = Query(None),
-    search: Optional[str] = Query(None),
-    request: Request = None
+    request: Request, category: Optional[str] = Query(None),
+    search: Optional[str] = Query(None)
 ):
     """Получить каталог модулей с фильтрами"""
     try:
@@ -182,7 +267,7 @@ async def get_catalog(
         raise HTTPException(status_code=500, detail=str(e))
 
 @app.post("/api/order")
-async def create_order(req: CreateOrderRequest, request: Request) -> None:
+async def create_order(req: CreateOrderRequest, request: Request) -> Dict[str, Any]:
     """Создать новый заказ"""
     try:
         user = get_user_from_header(request)
@@ -227,8 +312,16 @@ async def create_order(req: CreateOrderRequest, request: Request) -> None:
                 raise HTTPException(status_code=400, detail="Invalid promocode")
         
         # Создать заказ
+        user_id_raw = user.get('user_id') or user.get('id')
+        try:
+            user_id_for_order = int(user_id_raw)
+        except Exception:
+            user_id_for_order = user_id_raw
+        
+        logger.info(f"📝 Создание заказа для пользователя {user_id_for_order}: {len(modules)} модулей")
+        
         order = db.create_order(
-            user_id=user['id'],
+            user_id=user_id_for_order,
             business_name=req.business_name,
             contact_telegram=req.contact_telegram,
             bot_token=req.bot_token,
@@ -238,8 +331,12 @@ async def create_order(req: CreateOrderRequest, request: Request) -> None:
             wishes=req.wishes
         )
         
+        logger.info(f"✅ Заказ #{order['id']} создан успешно")
+        
         # Создать платёж
         payment = db.create_payment(order['id'], order['final_price'])
+        
+        logger.info(f"💳 Платёж #{payment['id']} для заказа #{order['id']} создан")
         
         return {
             "status": "success",
@@ -256,11 +353,15 @@ async def create_order(req: CreateOrderRequest, request: Request) -> None:
         raise HTTPException(status_code=400, detail=str(e))
 
 @app.get("/api/orders/my")
-async def get_user_orders(request: Request) -> None:
+async def get_user_orders(request: Request) -> Dict[str, Any]:
     """Получить заказы текущего пользователя"""
     try:
         user = get_user_from_header(request)
-        orders = db.get_user_orders(user['id'])
+        user_id_for_orders = user.get('user_id') or user.get('id')
+        # Normalize to int if possible
+        if isinstance(user_id_for_orders, str) and user_id_for_orders.isdigit():
+            user_id_for_orders = int(user_id_for_orders)
+        orders = db.get_user_orders(user_id_for_orders)
         
         formatted = []
         for order in orders:
@@ -282,7 +383,7 @@ async def get_user_orders(request: Request) -> None:
         raise HTTPException(status_code=500, detail=str(e))
 
 @app.post("/api/payment/webhook")
-async def payment_webhook(request: Request) -> None:
+async def payment_webhook(request: Request) -> Dict[str, str]:
     """Webhook от ЮKassa для успешных платежей"""
     try:
         # Безопасная обработка JSON
@@ -333,8 +434,37 @@ async def payment_webhook(request: Request) -> None:
         logger.error(f"❌ Webhook error: {e}")
         return {"status": "ok"}
 
-@app.get("/api/partner/info")
-async def get_partner_info(request: Request) -> None:
+@app.get("/api/faq")
+async def get_faq(request: Request, category: Optional[str] = Query(None)) -> Dict[str, Any]:
+    """Получить FAQ с возможностью фильтрации по категории"""
+    try:
+        faqs = db.get_faq(category=category)
+        
+        formatted = []
+        for faq in faqs:
+            formatted.append({
+                "id": faq['id'],
+                "category": faq['category'],
+                "question": faq['question'],
+                "answer": faq['answer'],
+                "order_index": faq['order_index']
+            })
+        
+        # Получить список категорий
+        all_faqs = db.get_faq()
+        categories = list(set(f['category'] for f in all_faqs))
+        
+        return {
+            "status": "success",
+            "faq_items": formatted,
+            "categories": sorted(categories)
+        }
+    except Exception as e:
+        logger.error(f"❌ FAQ error: {e}")
+        raise HTTPException(status_code=500, detail=str(e))
+
+
+async def get_partner_info(request: Request) -> Dict[str, Any]:
     """Получить информацию о партнёре"""
     try:
         user = get_user_from_header(request)
@@ -342,7 +472,7 @@ async def get_partner_info(request: Request) -> None:
         conn = db.get_connection()
         partner = conn.execute(
             "SELECT * FROM partners WHERE user_id = ?",
-            (user['id'],)
+            (user.get('user_id') or user.get('id'),)
         ).fetchone()
         conn.close()
         
@@ -363,15 +493,68 @@ async def get_partner_info(request: Request) -> None:
         logger.error(f"❌ Partner info error: {e}")
         raise HTTPException(status_code=500, detail=str(e))
 
-# ============ АДМИН ЭНДПОИНТЫ ============
+@app.post("/api/partner/withdraw")
+async def partner_withdraw(req: PartnerWithdrawRequest, request: Request) -> Dict[str, Any]:
+    """Запросить вывод средств партнёром"""
+    try:
+        user = get_user_from_header(request)
+        
+        conn = db.get_connection()
+        partner = conn.execute(
+            "SELECT * FROM partners WHERE user_id = ?",
+            (user.get('user_id') or user.get('id'),)
+        ).fetchone()
+        
+        if not partner:
+            conn.close()
+            raise HTTPException(status_code=404, detail="Not a partner")
+        
+        if partner['balance'] < req.amount:
+            conn.close()
+            raise HTTPException(status_code=400, detail="Insufficient balance")
+        
+        # Создать запрос на вывод
+        cursor = conn.cursor()
+        cursor.execute(
+            """INSERT INTO partner_withdrawals (partner_id, amount, payment_method, status)
+               VALUES (?, ?, ?, 'pending')""",
+            (partner['id'], req.amount, req.payment_method)
+        )
+        
+        # Уменьшить баланс
+        cursor.execute(
+            "UPDATE partners SET balance = balance - ? WHERE id = ?",
+            (req.amount, partner['id'])
+        )
+        
+        conn.commit()
+        withdrawal_id = cursor.lastrowid
+        conn.close()
+        
+        logger.info(f"✅ Запрос вывода #{withdrawal_id} от партнера {partner['id']}")
+        
+        return {
+            "status": "success",
+            "withdrawal_id": withdrawal_id,
+            "amount": req.amount,
+            "message": "Запрос на вывод средств создан. Ожидайте обработки."
+        }
+    except HTTPException:
+        raise
+    except Exception as e:
+        logger.error(f"❌ Withdraw error: {e}")
+        raise HTTPException(status_code=400, detail=str(e))
 
-def check_admin(request: Request) -> Dict:
+
+
+def check_admin(request: Request) -> Dict[str, Any]:
     """Проверить что это админ"""
     user = get_user_from_header(request)
     conn = db.get_connection()
+    uid = user.get('user_id') or user.get('id')
     user_data = conn.execute(
-        "SELECT is_admin FROM users WHERE id = ?",
-        (user['id'],)
+        "SELECT is_admin FROM users WHERE user_id = ?",
+        (uid,)
     ).fetchone()
     conn.close()
     
@@ -379,20 +562,19 @@ def check_admin(request: Request) -> Dict:
         raise HTTPException(status_code=403, detail="Admin only")
     
     return user
-
 @app.get("/api/admin/orders")
-async def admin_get_orders(request: Request) -> None:
+async def admin_get_orders(request: Request) -> Dict[str, Any]:
     """Получить все заказы (только админ)"""
     try:
         admin = check_admin(request)
         
         conn = db.get_connection()
-        orders = conn.execute(
+        orders: List[Any] = conn.execute(
             "SELECT * FROM orders ORDER BY created_at DESC"
         ).fetchall()
         conn.close()
         
-        formatted = []
+        formatted: List[Dict[str, Any]] = []
         for order in orders:
             formatted.append({
                 "id": order['id'],
@@ -411,7 +593,7 @@ async def admin_get_orders(request: Request) -> None:
         raise HTTPException(status_code=403, detail="Access denied")
 
 @app.post("/api/admin/order/{order_id}/status")
-async def admin_update_order_status(order_id: int, req: UpdateOrderStatusRequest, request: Request) -> None:
+async def admin_update_order_status(order_id: int, req: UpdateOrderStatusRequest, request: Request) -> Dict[str, str]:
     """Обновить статус заказа (только админ)"""
     try:
         admin = check_admin(request)
@@ -423,7 +605,7 @@ async def admin_update_order_status(order_id: int, req: UpdateOrderStatusRequest
         raise HTTPException(status_code=400, detail=str(e))
 
 @app.get("/api/admin/analytics")
-async def admin_get_analytics(request: Request) -> None:
+async def admin_get_analytics(request: Request) -> Dict[str, Any]:
     """Получить аналитику (только админ)"""
     try:
         admin = check_admin(request)
@@ -441,10 +623,10 @@ async def admin_get_analytics(request: Request) -> None:
 async def create_promocode(
     code: str,
     discount_percent: float,
-    max_uses: int = None,
-    expires_at: str = None,
-    request: Request = None
-) -> None:
+    request: Request,
+    max_uses: Optional[int] = None,
+    expires_at: Optional[str] = None
+) -> Dict[str, str]:
     """Создать промокод (только админ)"""
     try:
         if request:
@@ -468,7 +650,7 @@ async def create_promocode(
         raise HTTPException(status_code=400, detail=str(e))
 
 @app.get("/api/admin/promocodes")
-async def list_promocodes(request: Request) -> None:
+async def list_promocodes(request: Request) -> Dict[str, Any]:
     """Получить все промокоды (только админ)"""
     try:
         admin = check_admin(request)
@@ -487,7 +669,7 @@ async def list_promocodes(request: Request) -> None:
         raise HTTPException(status_code=500, detail=str(e))
 
 @app.delete("/api/admin/promocodes/{code}")
-async def delete_promocode(code: str, request: Request) -> None:
+async def delete_promocode(code: str, request: Request) -> Dict[str, str]:
     """Удалить промокод (только админ)"""
     try:
         admin = check_admin(request)

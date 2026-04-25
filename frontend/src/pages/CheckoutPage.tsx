@@ -67,6 +67,27 @@ export default function CheckoutPage({ cart, onClearCart, user }: Props) {
         return
       }
 
+      // Валидировать telegram username (должен начинаться с @)
+      if (!formData.contact_telegram.startsWith('@')) {
+        setError('Telegram username должен начинаться с @')
+        setLoading(false)
+        return
+      }
+
+      // Валидировать формат bot_token (должен быть в формате: число:строка)
+      const tokenParts = formData.bot_token.split(':')
+      if (tokenParts.length !== 2 || !tokenParts[0].match(/^\d+$/) || tokenParts[1].length < 20) {
+        setError('Неверный формат токена бота. Ожидается формат: 123456789:ABCdef...')
+        setLoading(false)
+        return
+      }
+
+      if (cart.length === 0) {
+        setError('Корзина пуста. Добавьте модули в заказ')
+        setLoading(false)
+        return
+      }
+
       // Создать заказ
       const response = await fetch(`${apiUrl}/api/order`, {
         method: 'POST',
@@ -95,7 +116,7 @@ export default function CheckoutPage({ cart, onClearCart, user }: Props) {
         setError(errData.detail || 'Ошибка при создании заказа')
       }
     } catch (err) {
-      setError('Ошибка: ' + err.message)
+      setError('Ошибка: ' + (err as any).message)
     } finally {
       setLoading(false)
     }
@@ -103,56 +124,66 @@ export default function CheckoutPage({ cart, onClearCart, user }: Props) {
 
   return (
     <div className="checkout-page">
-      <h1>Оформление заказа</h1>
+      <div className="checkout-header">
+        <h1>✅ Оформление заказа</h1>
+        <p>Заполните данные для создания бота</p>
+      </div>
 
-      <div className="checkout-content" style={{ display: 'grid', gridTemplateColumns: '1fr 350px', gap: '24px' }}>
+      <div className="checkout-content">
         <form onSubmit={handleSubmit} className="checkout-form">
-          <div className="form-group">
-            <label>Название вашего бизнеса *</label>
-            <input
-              type="text"
-              name="business_name"
-              value={formData.business_name}
-              onChange={handleInputChange}
-              placeholder="Например: Салон красоты 'Мечта'"
-              required
-            />
-          </div>
+          <div className="form-section">
+            <h3>📝 Данные заказа</h3>
+            
+            <div className="form-group">
+              <label htmlFor="business_name">Название бизнеса *</label>
+              <input
+                id="business_name"
+                type="text"
+                name="business_name"
+                value={formData.business_name}
+                onChange={handleInputChange}
+                placeholder="Например: Салон красоты 'Мечта'"
+                required
+              />
+            </div>
 
-          <div className="form-group">
-            <label>Ваш Telegram @username *</label>
-            <input
-              type="text"
-              name="contact_telegram"
-              value={formData.contact_telegram}
-              onChange={handleInputChange}
-              placeholder="@ваш_юзернейм"
-              required
-            />
-          </div>
+            <div className="form-group">
+              <label htmlFor="contact_telegram">Ваш Telegram @username *</label>
+              <input
+                id="contact_telegram"
+                type="text"
+                name="contact_telegram"
+                value={formData.contact_telegram}
+                onChange={handleInputChange}
+                placeholder="@ваш_юзернейм"
+                required
+              />
+            </div>
 
-          <div className="form-group">
-            <label>Токен бота от @BotFather *</label>
-            <input
-              type="password"
-              name="bot_token"
-              value={formData.bot_token}
-              onChange={handleInputChange}
-              placeholder="123456:ABCdef..."
-              required
-            />
-          </div>
+            <div className="form-group">
+              <label htmlFor="bot_token">Токен бота от @BotFather *</label>
+              <input
+                id="bot_token"
+                type="password"
+                name="bot_token"
+                value={formData.bot_token}
+                onChange={handleInputChange}
+                placeholder="123456:ABCdef..."
+                required
+              />
+            </div>
 
-          <div className="form-group">
-            <label>Пожелания (опционально)</label>
-            <textarea
-              name="wishes"
-              value={formData.wishes}
-              onChange={handleInputChange}
-              placeholder="Например: добавить свой дизайн, интегрировать платежи..."
-              rows={4}
-              style={{ fontFamily: 'inherit', padding: '12px', borderRadius: '8px', border: '1px solid #334155', background: 'rgba(30, 41, 59, 0.5)', color: '#cbd5e1', fontSize: '14px', transition: 'all 0.3s' }}
-            />
+            <div className="form-group">
+              <label htmlFor="wishes">Пожелания к боту (опционально)</label>
+              <textarea
+                id="wishes"
+                name="wishes"
+                value={formData.wishes}
+                onChange={handleInputChange}
+                placeholder="Например: добавить свой дизайн, интегрировать платежи..."
+                rows={4}
+              />
+            </div>
           </div>
 
           {error && <div className="error-message">{error}</div>}
@@ -162,21 +193,23 @@ export default function CheckoutPage({ cart, onClearCart, user }: Props) {
             className="checkout-button"
             disabled={loading}
           >
-            {loading ? 'Обработка...' : 'Создать заказ'}
+            {loading ? '⏳ Обработка...' : '💳 Создать заказ'}
           </button>
         </form>
 
-        <div className="cart-summary">
-          <h3>Ваш заказ</h3>
+        <div className="order-summary-sidebar">
+          <h3>📦 Итоговый заказ</h3>
           
-          <div style={{ marginBottom: '15px' }}>
+          <div className="order-items">
             {cart.map(module => (
               <div key={module.id} className="order-item-detail">
-                <span>{module.name}</span>
-                <span>{module.price.toLocaleString()} ₽</span>
+                <span className="item-name">{module.name}</span>
+                <span className="item-price">{module.price.toLocaleString()} ₽</span>
               </div>
             ))}
           </div>
+
+          <div className="order-divider"></div>
 
           <div className="summary-row">
             <span>Сумма:</span>
@@ -185,7 +218,7 @@ export default function CheckoutPage({ cart, onClearCart, user }: Props) {
           
           {discount > 0 && (
             <div className="summary-row discount">
-              <span>Скидка {discount}%:</span>
+              <span>✨ Скидка {discount}%:</span>
               <strong>-{Math.round(total * discount / 100).toLocaleString()} ₽</strong>
             </div>
           )}

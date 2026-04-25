@@ -3,7 +3,7 @@
 import jwt
 import hmac
 import hashlib
-from datetime import datetime, timedelta
+from datetime import datetime, timezone, timedelta
 from typing import Dict, Optional
 from fastapi import HTTPException
 from config import settings
@@ -14,19 +14,19 @@ logger = logging.getLogger(__name__)
 
 def create_token(user_id: int, telegram_id: int) -> str:
     """Create JWT token"""
-    payload = {
+    payload: Dict[str, object] = {
         'user_id': user_id,
         'telegram_id': telegram_id,
-        'exp': datetime.utcnow() + timedelta(hours=settings.JWT_EXPIRATION_HOURS),
-        'iat': datetime.utcnow()
+        'exp': datetime.now(timezone.utc) + timedelta(hours=settings.JWT_EXPIRATION_HOURS),
+        'iat': datetime.now(timezone.utc)
     }
     return jwt.encode(payload, settings.JWT_SECRET, algorithm=settings.JWT_ALGORITHM)
 
 
-def verify_token(token: str) -> Optional[Dict]:
+def verify_token(token: str) -> Dict[str, object]:
     """Verify JWT token"""
     try:
-        payload = jwt.decode(token, settings.JWT_SECRET, algorithms=[settings.JWT_ALGORITHM])
+        payload: Dict[str, object] = jwt.decode(token, settings.JWT_SECRET, algorithms=[settings.JWT_ALGORITHM])
         return payload
     except jwt.ExpiredSignatureError:
         raise HTTPException(status_code=401, detail="Token expired")
@@ -34,15 +34,13 @@ def verify_token(token: str) -> Optional[Dict]:
         raise HTTPException(status_code=401, detail="Invalid token")
 
 
-def get_user_from_token(token: str) -> Dict:
+def get_user_from_token(token: str) -> Dict[str, object]:
     """Get user info from token"""
     payload = verify_token(token)
-    if not payload:
-        raise HTTPException(status_code=401, detail="Invalid token")
     return payload
 
 
-def verify_telegram_init_data(init_data: str) -> Optional[Dict]:
+def verify_telegram_init_data(init_data: str) -> Optional[Dict[str, str]]:
     """
     Валидирует подпись initData от Telegram Web App
     
@@ -54,7 +52,7 @@ def verify_telegram_init_data(init_data: str) -> Optional[Dict]:
     """
     try:
         # Парсим initData
-        params = {}
+        params: Dict[str, str] = {}
         hash_value = None
         
         for item in init_data.split("&"):

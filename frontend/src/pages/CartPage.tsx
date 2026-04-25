@@ -43,6 +43,12 @@ export default function CartPage({ cart, onRemoveFromCart, onClearCart, user }: 
     setDiscount(15)
   }
 
+  const handleClearCart = () => {
+    if (window.confirm('Вы уверены? Все модули будут удалены из корзины')) {
+      onClearCart()
+    }
+  }
+
   const proceedToCheckout = () => {
     if (cart.length === 0) {
       alert('Добавьте модули в корзину')
@@ -53,26 +59,42 @@ export default function CartPage({ cart, onRemoveFromCart, onClearCart, user }: 
 
   return (
     <div className="cart-page">
-      <h1>Ваша корзина</h1>
+      <div className="cart-header">
+        <h1>🛒 Ваша корзина</h1>
+        {cart.length > 0 && <p className="cart-subtitle">Модулей в корзине: <strong>{cart.length}</strong></p>}
+      </div>
 
       {cart.length === 0 ? (
         <div className="empty-cart">
-          <p>Корзина пуста</p>
-          <button onClick={() => navigate('/')}>Вернуться к каталогу</button>
+          <div className="empty-icon">📭</div>
+          <p className="empty-text">Корзина пуста</p>
+          <p className="empty-hint">Вернитесь в каталог и добавьте нужные модули</p>
+          <button className="back-btn" onClick={() => navigate('/')}>Перейти в каталог</button>
         </div>
       ) : (
         <div className="cart-content">
           <div className="cart-items">
+            <div className="items-header">
+              <h3>Выбранные модули</h3>
+              <button 
+                className="clear-cart-btn"
+                onClick={handleClearCart}
+                title="Очистить корзину"
+              >
+                🗑️ Очистить
+              </button>
+            </div>
             {cart.map(module => (
               <div key={module.id} className="cart-item">
                 <div className="item-info">
-                  <h4>{module.name}</h4>
-                  <p className="item-category">{module.category}</p>
-                  <p className="item-price">{module.price} ₽</p>
+                  <h4 className="item-name">{module.name}</h4>
+                  <p className="item-category">Категория: <span>{module.category}</span></p>
+                  <p className="item-price">💰 {module.price} ₽</p>
                 </div>
                 <button
                   className="remove-btn"
                   onClick={() => onRemoveFromCart(module.id)}
+                  title="Удалить из корзины"
                 >
                   ✕
                 </button>
@@ -81,46 +103,52 @@ export default function CartPage({ cart, onRemoveFromCart, onClearCart, user }: 
           </div>
 
           <div className="cart-summary">
+            <h3>📊 Итог заказа</h3>
+            
             <div className="summary-row">
-              <span>Модулей:</span>
+              <span>Количество модулей:</span>
               <strong>{cart.length}</strong>
             </div>
             
             <div className="summary-row">
-              <span>Сумма:</span>
+              <span>Сумма без скидки:</span>
               <strong>{total} ₽</strong>
             </div>
 
             {autoDiscount > 0 && (
               <div className="summary-row discount">
-                <span>Скидка ({autoDiscount}%):</span>
+                <span>✨ Автоскидка ({autoDiscount}%):</span>
                 <strong className="discount-value">-{Math.round(total * autoDiscount / 100)} ₽</strong>
               </div>
             )}
 
             <div className="promocode-section">
-              <input
-                type="text"
-                placeholder="Промокод"
-                value={promocode}
-                onChange={(e) => setPromocode(e.target.value)}
-                className="promo-input"
-              />
-              <button onClick={applyPromocode} className="apply-promo">
-                Применить
-              </button>
+              <label>Есть промокод?</label>
+              <div className="promo-input-group">
+                <input
+                  type="text"
+                  placeholder="Введите промокод"
+                  value={promocode}
+                  onChange={(e) => setPromocode(e.target.value)}
+                  className="promo-input"
+                />
+                <button onClick={applyPromocode} className="apply-promo">
+                  Применить
+                </button>
+              </div>
+              {error && <p className="error-msg">{error}</p>}
             </div>
 
             <div className="summary-row total">
-              <span>ИТОГО:</span>
-              <strong>{finalPrice.toFixed(0)} ₽</strong>
+              <span>ИТОГО К ОПЛАТЕ:</span>
+              <strong className="total-price">{finalPrice.toFixed(0)} ₽</strong>
             </div>
 
             <button
               className="proceed-btn"
               onClick={proceedToCheckout}
             >
-              Оформить заказ
+              Оформить заказ →
             </button>
           </div>
         </div>

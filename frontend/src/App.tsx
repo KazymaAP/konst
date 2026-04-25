@@ -156,9 +156,11 @@ const App: React.FC = () => {
       const userData = {
         id: data.user_id,
         telegram_id: data.telegram_id,
-        first_name: telegramUser.first_name,
-        username: telegramUser.username,
+        first_name: data.first_name || telegramUser.first_name,
+        username: data.username || telegramUser.username,
         token: data.token,
+        created_at: data.created_at,
+        is_admin: data.is_admin,
       };
 
       setUser(userData);
@@ -250,7 +252,7 @@ const App: React.FC = () => {
                 />
                 <Route
                   path="/profile"
-                  element={<ProfilePage user={user} />}
+                  element={<ProfilePage user={user} onLogout={() => setUser(null)} />}
                 />
                 <Route
                   path="/faq"

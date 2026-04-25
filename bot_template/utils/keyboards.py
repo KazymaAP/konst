@@ -3,7 +3,7 @@
 """
 
 from aiogram.types import ReplyKeyboardMarkup, KeyboardButton, InlineKeyboardMarkup, InlineKeyboardButton, WebAppInfo
-from typing import List
+from typing import List, Dict, Optional
 import os
 
 
@@ -204,10 +204,11 @@ def get_empty_keyboard() -> InlineKeyboardMarkup:
     Returns:
         Пустой InlineKeyboardMarkup
     """
-    return InlineKeyboardMarkup(inline_keyboard=[[]])
+    # Return an empty keyboard without empty rows
+    return InlineKeyboardMarkup(inline_keyboard=[])
 
 
-def get_mini_app_keyboard(user_id: int = None) -> InlineKeyboardMarkup:
+def get_mini_app_keyboard(user_id: Optional[int] = None) -> InlineKeyboardMarkup:
     """
     Создаёт клавиатуру с кнопкой открытия Mini App
     

@@ -28,32 +28,9 @@ export default function FaqPage() {
         if (response.ok) {
           const data = await response.json()
           setFaqs(data.faq_items || [])
-          const cats: any[] = [...new Set((data.faq_items || []).map((f: FAQ) => f.category))]
-          setCategories(cats as string[])
+          setCategories(data.categories || [])
         } else {
-          // Fallback на локальные данные
-          const mockFaqs: FAQ[] = [
-            {
-              id: 1,
-              category: 'Общие вопросы',
-              question: 'Как выбрать нужные модули?',
-              answer: 'Выберите модули из каталога в зависимости от функций, которые вам нужны'
-            },
-            {
-              id: 2,
-              category: 'Оплата',
-              question: 'Какие способы оплаты доступны?',
-              answer: 'Мы принимаем платежи через ЮКассу: карты, электронные кошельки'
-            },
-            {
-              id: 3,
-              category: 'Техническая поддержка',
-              question: 'Как получить помощь?',
-              answer: 'Напишите в чат поддержки или на email: support@example.com'
-            }
-          ]
-          setFaqs(mockFaqs)
-          setCategories([...new Set(mockFaqs.map(f => f.category))])
+          throw new Error('API не ответила')
         }
       } catch (err) {
         console.error('Ошибка загрузки FAQ:', err)
@@ -70,6 +47,12 @@ export default function FaqPage() {
             category: 'Оплата',
             question: 'Какие способы оплаты доступны?',
             answer: 'Мы принимаем платежи через ЮКассу: карты, электронные кошельки'
+          },
+          {
+            id: 3,
+            category: 'Техническая поддержка',
+            question: 'Как получить помощь?',
+            answer: 'Напишите в чат поддержки или на email: support@example.com'
           }
         ]
         setFaqs(mockFaqs)
@@ -101,23 +84,27 @@ export default function FaqPage() {
 
   return (
     <div className="faq-page">
-      <h1>Часто задаваемые вопросы</h1>
+      <div className="faq-header">
+        <h1>❓ Часто задаваемые вопросы</h1>
+        <p>Найдите ответы на интересующие вас вопросы</p>
+      </div>
 
-      <input
-        type="text"
-        placeholder="Поиск по вопросам..."
-        value={search}
-        onChange={(e) => setSearch(e.target.value)}
-        className="search-input"
-        style={{ marginBottom: '20px' }}
-      />
+      <div className="faq-search">
+        <input
+          type="text"
+          placeholder="🔍 Поиск по вопросам..."
+          value={search}
+          onChange={(e) => setSearch(e.target.value)}
+          className="search-input"
+        />
+      </div>
 
-      <div className="catalog-categories" style={{ marginBottom: '30px' }}>
+      <div className="catalog-categories">
         <button
           className={`category-btn ${selectedCategory === null ? 'active' : ''}`}
           onClick={() => setSelectedCategory(null)}
         >
-          Все
+          ✨ Все вопросы
         </button>
         {categories.map(cat => (
           <button
@@ -131,23 +118,31 @@ export default function FaqPage() {
       </div>
 
       <div className="faq-container">
-        {filtered.map(faq => (
-          <div 
-            key={faq.id} 
-            className={`faq-item ${expanded === faq.id ? 'active' : ''}`}
-          >
-            <div 
-              className="faq-question"
-              onClick={() => toggleExpand(faq.id)}
-            >
-              <span>{faq.question}</span>
-              <span className="faq-icon">▼</span>
-            </div>
-            <div className="faq-answer">
-              {faq.answer}
-            </div>
+        {filtered.length === 0 ? (
+          <div className="empty-faq">
+            <p>📭 Вопросы не найдены</p>
           </div>
-        ))}
+        ) : (
+          filtered.map(faq => (
+            <div 
+              key={faq.id} 
+              className={`faq-item ${expanded === faq.id ? 'active' : ''}`}
+            >
+              <div 
+                className="faq-question"
+                onClick={() => toggleExpand(faq.id)}
+              >
+                <span>{faq.question}</span>
+                <span className="faq-icon">{expanded === faq.id ? '▲' : '▼'}</span>
+              </div>
+              {expanded === faq.id && (
+                <div className="faq-answer">
+                  {faq.answer}
+                </div>
+              )}
+            </div>
+          ))
+        )}
       </div>
     </div>
   )
